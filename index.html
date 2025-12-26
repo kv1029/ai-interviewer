@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Robot Interviewer: Strict Mode</title>
+    
+    <!-- React & Tailwind -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Gen AI -->
+    <script type="importmap">
+      { "imports": { "@google/generative-ai": "https://esm.run/@google/generative-ai" } }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap');
+        
+        body { 
+            font-family: 'Rajdhani', sans-serif; 
+            background: #050505; 
+            color: #fff; 
+            overflow: hidden; 
+            touch-action: none;
+        }
+
+        /* --- Background Grid --- */
+        .cyber-grid {
+            position: absolute; inset: 0;
+            background: 
+                linear-gradient(rgba(0, 255, 242, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 242, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: -1;
+        }
+
+        /* --- ROBOT CSS --- */
+        .robot-container {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        /* Head */
+        .robot-head {
+            width: 140px;
+            height: 110px;
+            background: #0f172a;
+            border: 3px solid #00d9ff;
+            border-radius: 25px;
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 217, 255, 0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            z-index: 10;
+        }
+
+        /* Ears/Bolts */
+        .robot-head::before, .robot-head::after {
+            content: '';
+            position: absolute;
+            top: 40px;
+            width: 15px;
+            height: 30px;
+            background: #334155;
+            border: 2px solid #00d9ff;
+        }
+        .robot-head::before { left: -15px; border-radius: 5px 0 0 5px; }
+        .robot-head::after { right: -15px; border-radius: 0 5px 5px 0; }
+
+        /* Antenna */
+        .antenna {
+            position: absolute;
+            top: -25px;
+            width: 4px;
+            height: 25px;
+            background: #00d9ff;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .antenna::after {
+            content: '';
+            position: absolute;
+            top: -8px;
+            left: -6px;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #fff;
+        }
+
+        /* Eyes Container */
+        .eyes-row {
+            display: flex;
+            justify-content: space-between;
+            width: 80px;
+            margin-bottom: 15px;
+        }
+
+        /* Individual Eye */
+        .eye {
+            width: 28px;
+            height: 28px;
+            background: #00d9ff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px #00d9ff;
+            transition: all 0.2s;
+            position: relative;
+        }
+        
+        /* Eye Pupil */
+        .eye::after {
+            content: '';
+            position: absolute;
+            width: 8px; 
+            height: 8px;
+            background: #fff;
+            border-radius: 50%;
+            top: 5px; 
+            right: 5px;
+        }
+
+        /* Mouth */
+        .mouth {
+            width: 50px;
+            height: 6px;
+            background: #00d9ff;
+            border-radius: 10px;
+            transition: all 0.1s;
+            box-shadow: 0 0 10px #00d9ff;
+        }
+
+        /* Neck */
+        .neck {
+            width: 60px;
+            height: 30px;
+            background: #1e293b;
+            border: 2px solid #334155;
+            margin-top: -5px;
+            border-radius: 0 0 15px 15px;
+            z-index: 5;
+        }
+
+        /* --- ANIMATION STATES --- */
+
+        /* Speaking: Mouth Moves */
+        .state-speaking .mouth {
+            animation: talk 0.2s infinite alternate ease-in-out;
+            background: #fff;
+            height: 15px;
+            width: 40px;
+            border-radius: 15px;
+        }
+        .state-speaking .robot-head {
+            box-shadow: 0 0 50px rgba(0, 217, 255, 0.6);
+            transform: scale(1.02);
+        }
+
+        /* Listening: Red Eyes */
+        .state-listening .eye {
+            background: #ff0055;
+            box-shadow: 0 0 20px #ff0055;
+            height: 32px; /* Eyes wide open */
+        }
+        .state-listening .robot-head {
+            border-color: #ff0055;
+            box-shadow: 0 0 30px rgba(255, 0, 85, 0.4);
+        }
+        .state-listening .mouth {
+            width: 20px; /* Small mouth */
+            background: #ff0055;
+            box-shadow: 0 0 5px #ff0055;
+        }
+
+        /* Waiting: Yellow Eyes */
+        .state-waiting .eye {
+            background: #ffae00;
+            box-shadow: 0 0 15px #ffae00;
+        }
+        .state-waiting .robot-head {
+            border-color: #ffae00;
+        }
+
+        /* Processing: Antenna Pulse */
+        .state-processing .antenna::after {
+            background: #b700ff;
+            box-shadow: 0 0 20px #b700ff;
+            animation: pulse-antenna 0.5s infinite alternate;
+        }
+        .state-processing .eye {
+            background: #b700ff;
+            box-shadow: 0 0 10px #b700ff;
+            height: 4px; /* Squinting */
+            border-radius: 2px;
+        }
+
+        @keyframes talk {
+            0% { height: 4px; width: 50px; }
+            100% { height: 20px; width: 35px; }
+        }
+
+        @keyframes pulse-antenna {
+            0% { opacity: 0.5; transform: scale(1); }
+            100% { opacity: 1; transform: scale(1.5); }
+        }
+
+        /* --- UI Elements --- */
+        .glass-box {
+            background: rgba(10, 10, 10, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        
+        .msg-user { background: rgba(0, 217, 255, 0.15); border-right: 3px solid #00d9ff; text-align: right; border-radius: 10px 0 10px 10px; }
+        .msg-ai { background: rgba(255, 255, 255, 0.1); border-left: 3px solid #fff; border-radius: 0 10px 10px 10px; }
+
+        /* Patience Bar */
+        .patience-bar {
+            width: 0%; height: 4px;
+            background: #ffae00;
+            transition: width 0.2s linear;
+        }
+
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import { GoogleGenerativeAI } from "@google/generative-ai";
+
+        const { useState, useEffect, useRef } = React;
+        const API_KEY = "your api key";
+
+        const App = () => {
+            // --- STATE ---
+            const [started, setStarted] = useState(false);
+            const [msgs, setMsgs] = useState([]);
+            const [status, setStatus] = useState('idle'); 
+            const [liveText, setLiveText] = useState('');
+            const [feedback, setFeedback] = useState(null);
+            const [topic, setTopic] = useState('System Idle');
+            const [patience, setPatience] = useState(0);
+
+            // --- REFS ---
+            const recognition = useRef(null);
+            const synthesis = useRef(window.speechSynthesis);
+            const chatModel = useRef(null);
+            const silenceTimer = useRef(null);
+            const bottomRef = useRef(null);
+            
+            const statusRef = useRef(status);
+            const msgsRef = useRef(msgs);
+
+            useEffect(() => { statusRef.current = status; }, [status]);
+            useEffect(() => { msgsRef.current = msgs; }, [msgs]);
+            useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, liveText, feedback]);
+
+            // --- INITIALIZATION ---
+            useEffect(() => {
+                const initVoices = () => synthesis.current.getVoices();
+                initVoices();
+                window.speechSynthesis.onvoiceschanged = initVoices;
+
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (SpeechRecognition) {
+                    const rec = new SpeechRecognition();
+                    rec.continuous = true; 
+                    rec.interimResults = true;
+                    rec.lang = 'en-US';
+                    
+                    rec.onstart = () => {
+                        if (statusRef.current !== 'speaking' && statusRef.current !== 'processing') {
+                            setStatus('listening');
+                        }
+                    };
+
+                    rec.onresult = (e) => {
+                        if (statusRef.current === 'processing' || statusRef.current === 'speaking') {
+                            rec.abort();
+                            return;
+                        }
+
+                        let final = '';
+                        
+                        for (let i = e.resultIndex; i < e.results.length; ++i) {
+                            if (e.results[i].isFinal) {
+                                final += e.results[i][0].transcript;
+                            }
+                        }
+
+                        if (final) {
+                            setLiveText(prev => prev + " " + final);
+                            resetSilenceTimer(4000); 
+                        }
+                    };
+
+                    rec.onend = () => {
+                        if (statusRef.current === 'listening' && !feedback) {
+                            try { rec.start(); } catch(e) {}
+                        }
+                    };
+
+                    recognition.current = rec;
+                }
+            }, []);
+
+            // --- CORE LOGIC ---
+
+            const resetSilenceTimer = (duration) => {
+                setStatus('waiting'); 
+                if (silenceTimer.current) clearTimeout(silenceTimer.current);
+                
+                setPatience(0);
+                const interval = 100;
+                const steps = duration / interval;
+                let currentStep = 0;
+                
+                const animInterval = setInterval(() => {
+                    currentStep++;
+                    setPatience((currentStep / steps) * 100);
+                    if (currentStep >= steps) clearInterval(animInterval);
+                }, interval);
+
+                silenceTimer.current = setTimeout(() => {
+                    clearInterval(animInterval);
+                    submitBuffer();
+                }, duration);
+            };
+
+            const submitBuffer = () => {
+                setLiveText(currentText => {
+                    if (currentText && currentText.trim().length > 1) {
+                        handleInput(currentText.trim());
+                    } else {
+                        setStatus('listening'); 
+                    }
+                    return ""; 
+                });
+            };
+
+            const handleInput = async (text) => {
+                if (statusRef.current === 'processing') return; 
+
+                if (recognition.current) recognition.current.abort(); 
+                
+                setStatus('processing');
+                setMsgs(prev => [...prev, { role: 'user', text: text }]);
+
+                await processAI(text);
+            };
+
+            const processAI = async (text) => {
+                try {
+                    if (!chatModel.current) {
+                        const genAI = new GoogleGenerativeAI(API_KEY);
+                        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-preview-09-2025" });
+                        
+                        const sysPrompt = `
+                            You are a professional, patient MALE AI Interviewer.
+                            
+                            **INSTRUCTIONS:**
+                            1. **START:** Find out the topic/job role.
+                            2. **INTERVIEW:** Ask 15 to 20 questions ONE BY ONE.
+                            3. **USER REQUEST TO END:** If the user says "Stop", "End", "Finish", "Bas karo", or "Khatam karo": Immediately stop interviewing, say a polite closing line, and append "[END]" to your response.
+                            4. **AUTO-END:** After 15-20 questions, also end with "[END]".
+                            **STYLE:** Speak slowly. Keep responses short.
+                        `;
+                        
+                        chatModel.current = model.startChat({
+                            history: [
+                                { role: "user", parts: [{ text: "System Instructions: " + sysPrompt }] },
+                                { role: "model", parts: [{ text: "Understood." }] }
+                            ]
+                        });
+                    }
+
+                    const result = await chatModel.current.sendMessage(text);
+                    const response = result.response.text();
+
+                    if (topic === 'System Idle' && !response.includes("didn't catch")) {
+                        setTopic(text.substring(0, 20).toUpperCase());
+                    }
+
+                    const isEnd = response.includes("[END]");
+                    const cleanResponse = response.replace("[END]", "").trim();
+
+                    setMsgs(prev => [...prev, { role: 'ai', text: cleanResponse }]);
+                    speak(cleanResponse, isEnd);
+
+                } catch (error) {
+                    setStatus('idle');
+                    setTimeout(() => {
+                         if (!feedback) setStatus('listening');
+                         try { recognition.current.start(); } catch(e){}
+                    }, 1000);
+                }
+            };
+
+            const speak = (text, isEnd) => {
+                setStatus('speaking');
+                synthesis.current.cancel(); 
+
+                const utt = new SpeechSynthesisUtterance(text);
+                const voices = synthesis.current.getVoices();
+                
+                let v = voices.find(v => v.name.includes("Male") && v.lang.includes("en"));
+                if (!v) v = voices.find(v => v.lang.startsWith("en"));
+
+                if (v) utt.voice = v;
+                utt.pitch = 0.9; 
+                utt.rate = 0.9; 
+
+                utt.onend = () => {
+                    if (isEnd) {
+                        endSession(); 
+                    } else if (!feedback) {
+                        setStatus('listening');
+                        try { recognition.current.start(); } catch(e) {}
+                    }
+                };
+
+                synthesis.current.speak(utt);
+            };
+
+            const startSession = () => {
+                setStarted(true);
+                const welcome = "Hello. What topic or job role would you like to discuss today?";
+                setMsgs([{ role: 'ai', text: welcome }]);
+                speak(welcome, false);
+            };
+
+            const endSession = async () => {
+                setStatus('processing');
+                if (recognition.current) recognition.current.abort();
+                synthesis.current.cancel();
+
+                try {
+                    const model = new GoogleGenerativeAI(API_KEY).getGenerativeModel({ model: "gemini-2.5-flash-preview-09-2025" });
+                    
+                    const transcript = msgsRef.current.map(m => `${m.role.toUpperCase()}: ${m.text}`).join('\n');
+                    
+                    // --- STRICT EXAMINER PROMPT ---
+                    const prompt = `
+                        Act as a STRICT Interview Examiner.
+                        Transcript:
+                        ${transcript}
+
+                        YOUR JOB:
+                        1.  **Analyze honestly:** If the user gave short, one-word, or nonsense answers, give a LOW SCORE (0 to 3).
+                        2.  **No Fake Praise:** Do not give high scores if the answers were weak.
+                        3.  **Identify Weakness:** Tell them exactly where they failed.
+                        4.  If the user stopped early or didn't speak much, Score = 0.
+
+                        OUTPUT JSON ONLY:
+                        {
+                            "score": number(0-10),
+                            "summary": "Honest critique (be blunt if needed)",
+                            "tips": ["Specific improvement 1", "Specific improvement 2"]
+                        }
+                    `;
+                    
+                    const res = await model.generateContent(prompt);
+                    const json = JSON.parse(res.response.text().replace(/```json/g, '').replace(/```/g, '').trim());
+                    setFeedback(json);
+                } catch (e) {
+                    setFeedback({ 
+                        score: 0, 
+                        summary: "Technical Error in Grading.", 
+                        tips: ["Please check internet connection"] 
+                    });
+                }
+            };
+
+            return (
+                <div className="relative w-full h-[100dvh] flex flex-col md:flex-row">
+                    <div className="cyber-grid"></div>
+
+                    {/* START SCREEN */}
+                    {!started && (
+                        <div className="absolute inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
+                            <div className="robot-container mb-10 scale-125">
+                                <div className="robot-head">
+                                    <div className="antenna"></div>
+                                    <div className="eyes-row">
+                                        <div className="eye"></div>
+                                        <div className="eye"></div>
+                                    </div>
+                                    <div className="mouth"></div>
+                                </div>
+                                <div className="neck"></div>
+                            </div>
+                            <h1 className="text-5xl font-bold text-cyan-400 mb-10 tracking-widest">AI INTERVIEW</h1>
+                            <button onClick={startSession} className="px-10 py-4 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-full text-xl shadow-[0_0_30px_rgba(0,255,255,0.4)] transition-all">
+                                START SESSION
+                            </button>
+                        </div>
+                    )}
+
+                    {/* FEEDBACK OVERLAY */}
+                    {feedback && (
+                        <div className="absolute inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
+                            <div className="glass-box w-full max-w-md p-6 rounded-2xl border-cyan-500/50">
+                                <h2 className="text-3xl font-bold text-white mb-4 text-center">RESULT: <span className="text-cyan-400">{feedback.score}/10</span></h2>
+                                <p className="text-gray-300 mb-6 text-center">{feedback.summary}</p>
+                                <div className="bg-cyan-900/30 p-4 rounded-xl mb-6">
+                                    <h3 className="text-cyan-400 text-xs font-bold uppercase mb-2">Honest Feedback</h3>
+                                    <ul className="space-y-2 text-sm text-gray-200">
+                                        {feedback.tips?.map((t, i) => <li key={i}>• {t}</li>)}
+                                    </ul>
+                                </div>
+                                <button onClick={() => window.location.reload()} className="w-full py-3 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold">RESTART</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TOP/LEFT: VISUALIZER / ROBOT */}
+                    <div className="w-full h-[40%] md:w-1/2 md:h-full bg-black/40 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-white/10 relative">
+                        
+                        {/* Status Badge */}
+                        <div className="absolute top-4 left-4 flex items-center gap-2">
+                            <div className={`w-2 h-2 rounded-full ${status === 'listening' ? 'bg-red-500 animate-pulse' : status === 'waiting' ? 'bg-yellow-500' : 'bg-gray-500'}`}></div>
+                            <span className="text-[10px] font-mono text-cyan-500 tracking-widest">{status.toUpperCase()}</span>
+                        </div>
+
+                        {/* ROBOT CHARACTER */}
+                        <div className={`robot-container state-${status}`}>
+                            <div className="robot-head">
+                                <div className="antenna"></div>
+                                <div className="eyes-row">
+                                    <div className="eye"></div>
+                                    <div className="eye"></div>
+                                </div>
+                                <div className="mouth"></div>
+                            </div>
+                            <div className="neck"></div>
+                        </div>
+
+                        <div className="mt-8 w-64 text-center">
+                            <div className="h-6 font-mono text-cyan-300 text-sm tracking-widest animate-pulse">
+                                {status === 'listening' ? "LISTENING..." : 
+                                 status === 'waiting' ? "WAITING..." : 
+                                 status === 'processing' ? "THINKING..." : 
+                                 status === 'speaking' ? "SPEAKING..." : "..."}
+                            </div>
+                            {/* Patience Bar */}
+                            {status === 'waiting' && (
+                                <div className="w-full h-1 bg-gray-800 rounded mt-2 overflow-hidden">
+                                    <div className="patience-bar" style={{width: `${patience}%`}}></div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* BOTTOM/RIGHT: CHAT */}
+                    <div className="w-full h-[60%] md:w-1/2 md:h-full flex flex-col bg-black/60 relative">
+                        <div className="glass-box m-2 p-3 rounded-lg flex justify-between items-center z-10">
+                            <div>
+                                <div className="text-[10px] text-gray-400 uppercase tracking-widest">Topic</div>
+                                <div className="text-sm font-bold text-cyan-400 truncate w-40">{topic}</div>
+                            </div>
+                            {msgs.length > 1 && !feedback && (
+                                <button onClick={endSession} className="bg-red-500/20 text-red-400 border border-red-500/50 px-3 py-1 rounded text-[10px] font-bold uppercase hover:bg-red-500/40">
+                                    End Session
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-4 space-y-4 pb-20">
+                            {msgs.map((m, i) => (
+                                <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
+                                    <div className={`max-w-[85%] px-4 py-3 text-sm md:text-base ${m.role === 'user' ? 'msg-user text-cyan-50' : 'msg-ai text-gray-100'}`}>
+                                        {m.text}
+                                    </div>
+                                </div>
+                            ))}
+                            {liveText && status !== 'processing' && (
+                                <div className="flex justify-end opacity-70">
+                                    <div className="max-w-[85%] px-4 py-2 rounded-lg border border-dashed border-yellow-500/40 text-yellow-200 text-xs font-mono">
+                                        ... {liveText}
+                                    </div>
+                                </div>
+                            )}
+                            <div ref={bottomRef} />
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
